@@ -1,0 +1,30 @@
+[Unit]
+Description=EcoSynQ Headscale Server (Podman)
+Requires=podman.socket
+After=podman.socket
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStartPre=-/usr/bin/podman stop ecosynq-headscale
+ExecStartPre=-/usr/bin/podman rm ecosynq-headscale
+ExecStart=/usr/bin/podman run \
+  --name ecosynq-headscale \
+  --network ecosynq-backend \
+  --replace \
+  --restart unless-stopped \
+  -p 443:443 \
+  -p 8080:8080 \
+  -v /etc/headscale/config.yaml:/etc/headscale/config.yaml:ro \
+  -v /var/lib/headscale:/var/lib/headscale \
+  -v /etc/ssl/certs:/etc/ssl/certs:ro \
+  -v /etc/ssl/private:/etc/ssl/private:ro \
+  headscale/headscale:0.22.3 \
+  headscale serve
+ExecStop=/usr/bin/podman stop ecosynq-headscale
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

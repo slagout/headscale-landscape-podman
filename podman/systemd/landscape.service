@@ -1,0 +1,33 @@
+[Unit]
+Description=EcoSynQ Landscape Server (Podman)
+Requires=podman.socket
+After=podman.socket
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStartPre=-/usr/bin/podman stop ecosynq-landscape-server
+ExecStartPre=-/usr/bin/podman rm ecosynq-landscape-server
+ExecStart=/usr/bin/podman run \
+  --name ecosynq-landscape-server \
+  --network ecosynq-backend \
+  --replace \
+  --restart unless-stopped \
+  -p 4443:443 \
+  -p 8081:8080 \
+  -e SCHEMA_DB_HOST=10.89.0.30 \
+  -e SCHEMA_DB_NAME=landscape \
+  -e SCHEMA_DB_USER=landscape_user \
+  -e SCHEMA_DB_PASSWORD=CHANGE_ME_LANDSCAPE_DB_PASSWORD \
+  -v /etc/landscape:/etc/landscape:ro \
+  -v /var/lib/landscape:/var/lib/landscape \
+  -v /etc/ssl/certs:/etc/ssl/certs:ro \
+  -v /etc/ssl/private:/etc/ssl/private:ro \
+  ghcr.io/canonical/landscape-server:latest
+ExecStop=/usr/bin/podman stop ecosynq-landscape-server
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target

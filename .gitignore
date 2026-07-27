@@ -1,0 +1,32 @@
+# Secrets
+.env
+.env.local
+.env.*
+!.env.example
+*.env.enc
+secrets/
+
+# Age keys
+*.keys
+keys.txt
+*.agekey
+
+# SSL and private keys
+podman/headscale/tls/*.key
+podman/headscale/tls/*_key.pem
+podman/landscape/ssl/*.key
+podman/landscape/ssl/*_key.pem
+*.crt
+*.key
+*.pem
+
+# Runtime artifacts
+*.log
+*.tmp
+*.bak
+
+# Editor files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

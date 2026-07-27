@@ -1,0 +1,7 @@
+headscale.ecosynq.local {
+  reverse_proxy ecosynq-headscale:8080
+}
+
+landscape.ecosynq.local {
+  reverse_proxy ecosynq-landscape-server:8080
+}

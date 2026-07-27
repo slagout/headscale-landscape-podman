@@ -1,0 +1,60 @@
+# Headscale Configuration for Podman Deployment
+
+server_url: https://headscale.ecosynq.local
+listen_addr: 0.0.0.0:8080
+metrics_listen_addr: 0.0.0.0:9090
+
+# Private key for encryption (DO NOT SHARE)
+# Generate with: headscale generate private-key
+private_key_path: /etc/headscale/tls/headscale_private.key
+
+noise:
+  private_key_path: /etc/headscale/tls/noise_private.key
+
+database:
+  type: postgres
+  postgres:
+    host: pg-headscale
+    port: 5432
+    name: headscale
+    user: headscale_user
+    pass: CHANGE_ME_HEADSCALE_DB_PASSWORD
+    ssl: disable
+
+unix_socket_permission: "0770"
+
+log:
+  level: info
+  format: json
+
+# If you put Caddy in front, terminate TLS there and set these to your cert paths only when needed.
+tls_letsencrypt_hostname: ""
+tls_letsencrypt_challenge_type: HTTP-01
+tls_letsencrypt_listen: ":http"
+
+dns:
+  override_local_dns: true
+  nameservers:
+    global:
+      - 1.1.1.1
+      - 8.8.8.8
+  base_domain: ecosynq.tailnet
+  magic_dns: true
+
+derp:
+  server:
+    enabled: true
+    region_id: 999
+    region_code: ecosynq
+    region_name: EcoSynQ Regional
+    stun_listen_addr: 0.0.0.0:3478
+  urls:
+    - https://controlplane.tailscale.com/derpmap/default
+  auto_update_enabled: true
+  update_frequency: 24h
+
+policy:
+  mode: file
+  path: /etc/headscale/policy.yaml
+
+randomize_client_port: false

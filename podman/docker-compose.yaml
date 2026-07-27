@@ -1,0 +1,207 @@
+version: "3.8"
+
+services:
+  pg-headscale:
+    image: postgres:15-alpine
+    container_name: ecosynq-pg-headscale
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${HEADSCALE_DB_NAME}
+      POSTGRES_USER: ${HEADSCALE_DB_USER}
+      POSTGRES_PASSWORD: ${HEADSCALE_DB_PASSWORD}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - headscale-db-data:/var/lib/postgresql/data
+      - ./scripts/init-headscale-db.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      ecosynq-backend:
+        ipv4_address: 10.89.0.10
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${HEADSCALE_DB_USER} -d ${HEADSCALE_DB_NAME}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    labels:
+      - com.ecosynq.service=database.headscale
+
+  headscale:
+    image: headscale/headscale:${HEADSCALE_VERSION}
+    container_name: ecosynq-headscale
+    restart: unless-stopped
+    command: headscale serve
+    volumes:
+      - ./headscale/config.yaml:/etc/headscale/config.yaml:ro
+      - ./headscale/policy.yaml:/etc/headscale/policy.yaml:ro
+      - headscale-data:/var/lib/headscale
+      - ./headscale/tls:/etc/headscale/tls
+      - /etc/ssl/certs:/etc/ssl/certs:ro
+      - /etc/ssl/private:/etc/ssl/private:ro
+    environment:
+      HEADSCALE_SECRET: ${HEADSCALE_SECRET_KEY}
+    networks:
+      ecosynq-backend:
+        ipv4_address: 10.89.0.20
+    ports:
+      - "${HEADSCALE_PORT}:443"
+      - "8080:8080"
+      - "3478:3478/udp"
+      - "9090:9090"
+    depends_on:
+      pg-headscale:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "headscale", "version"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    labels:
+      - com.ecosynq.service=headscale
+      - com.ecosynq.network.tailscale=true
+
+  pg-landscape:
+    image: postgres:15-alpine
+    container_name: ecosynq-pg-landscape
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${LANDSCAPE_DB_NAME}
+      POSTGRES_USER: ${LANDSCAPE_DB_USER}
+      POSTGRES_PASSWORD: ${LANDSCAPE_DB_PASSWORD}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - landscape-db-data:/var/lib/postgresql/data
+      - ./landscape/database-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      ecosynq-backend:
+        ipv4_address: 10.89.0.30
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${LANDSCAPE_DB_USER} -d ${LANDSCAPE_DB_NAME}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    labels:
+      - com.ecosynq.service=database.landscape
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: ecosynq-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+      RABBITMQ_DEFAULT_VHOST: landscape
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+      - ./landscape/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
+    networks:
+      ecosynq-backend:
+        ipv4_address: 10.89.0.40
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    labels:
+      - com.ecosynq.service=message-broker
+
+  landscape-server:
+    image: ghcr.io/canonical/landscape-server:latest
+    container_name: ecosynq-landscape-server
+    restart: unless-stopped
+    environment:
+      SCHEMA_DB_HOST: ${LANDSCAPE_DB_HOST}
+      SCHEMA_DB_NAME: ${LANDSCAPE_DB_NAME}
+      SCHEMA_DB_USER: ${LANDSCAPE_DB_USER}
+      SCHEMA_DB_PASSWORD: ${LANDSCAPE_DB_PASSWORD}
+      MESSAGE_BROKER_HOST: ${RABBITMQ_HOST}
+      MESSAGE_BROKER_PORT: ${RABBITMQ_PORT}
+      MESSAGE_BROKER_USER: ${RABBITMQ_USER}
+      MESSAGE_BROKER_PASSWORD: ${RABBITMQ_PASSWORD}
+      LANDING_PAGE_TITLE: EcoSynQ Landscape Management
+      ENABLE_SSL: "true"
+      SSL_CERT_PATH: ${SSL_CERT_PATH}
+      SSL_KEY_PATH: ${SSL_KEY_PATH}
+      NETWORK_INTERFACE: eth0
+      HOSTNAME: ${LANDSCAPE_DOMAIN}
+    volumes:
+      - landscape-server-data:/var/lib/landscape
+      - landscape-config:/etc/landscape
+      - ./landscape/landscape.conf:/etc/landscape/landscape-server.conf:ro
+      - /etc/ssl/certs:/etc/ssl/certs:ro
+      - /etc/ssl/private:/etc/ssl/private:ro
+    networks:
+      ecosynq-backend:
+        ipv4_address: 10.89.0.50
+    ports:
+      - "${LANDSCAPE_PORT}:443"
+      - "8081:8080"
+    depends_on:
+      pg-landscape:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-kf", "https://localhost/compass"]
+      interval: 60s
+      timeout: 10s
+      retries: 5
+    labels:
+      - com.ecosynq.service=landscape
+      - com.ecosynq.management=true
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: ecosynq-caddy
+    restart: unless-stopped
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-cert:/certs
+      - /etc/ssl/certs:/etc/ssl/certs:ro
+    networks:
+      ecosynq-backend:
+        ipv4_address: 10.89.0.60
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    depends_on:
+      - headscale
+      - landscape-server
+    labels:
+      - com.ecosynq.service=reverse-proxy
+    profiles:
+      - proxy
+
+networks:
+  ecosynq-backend:
+    driver: bridge
+    name: ${PODMAN_NETWORK_NAME}
+    ipam:
+      config:
+        - subnet: ${PODMAN_NETWORK_SUBNET}
+          gateway: ${PODMAN_NETWORK_GATEWAY}
+
+volumes:
+  headscale-db-data:
+    name: ecosynq-headscale-db
+  headscale-data:
+    name: ecosynq-headscale-data
+  landscape-db-data:
+    name: ecosynq-landscape-db
+  landscape-server-data:
+    name: ecosynq-landscape-server
+  landscape-config:
+    name: ecosynq-landscape-config
+  rabbitmq-data:
+    name: ecosynq-rabbitmq
+  caddy-data:
+    name: ecosynq-caddy-data
+  caddy-cert:
+    name: ecosynq-caddy-certs
