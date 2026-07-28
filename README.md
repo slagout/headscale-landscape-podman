@@ -26,6 +26,7 @@ A Podman-based deployment stack for:
 - podman/scripts/interactive-secrets-setup.sh
 - podman/scripts/deploy-with-secrets.sh
 - podman/scripts/validate-env.sh
+- podman/scripts/install-landscape-native.sh
 - podman/scripts/backup.sh
 - podman/scripts/healthcheck.sh
 - podman/scripts/generate-certs.sh
@@ -70,6 +71,14 @@ A Podman-based deployment stack for:
 - SSL certificate/key file presence
 - Podman network conflicts
 - Headscale domain resolution via DNS or `/etc/hosts`
+
+## Native Landscape Install
+
+The manual Landscape docs install the application server on the host, not in a container. For this repository, `podman/scripts/install-landscape-native.sh` automates the host-side Landscape install while keeping Podman-managed Headscale separate.
+
+Important: the script defaults Landscape HTTPS to `4443` so it does not collide with Headscale on `443`. If you want both services on `443`, put a reverse proxy in front and move one of the services off the host port.
+
+To make Landscape available on a Headscale address, the installer also joins the Landscape host to your tailnet when `LANDSCAPE_TAILSCALE_ENABLE=yes`. It uses the auth key from `LANDSCAPE_TAILSCALE_AUTHKEY` and registers the node as `LANDSCAPE_TAILSCALE_HOSTNAME`.
 
 ## Common Commands
 

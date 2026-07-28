@@ -22,6 +22,14 @@ acls:
       - "10.89.0.50:443"
       - "10.89.0.50:8080"
 
+  - action: accept
+    src:
+      - group:admins
+      - group:developers
+    dst:
+      - tag:landscape:4443
+      - tag:landscape:443
+
 tagOwners:
   tag:managed-node:
     - group:admins
@@ -30,6 +38,8 @@ tagOwners:
   tag:authority:
     - group:admins
   tag:gateway:
+    - group:admins
+  tag:landscape:
     - group:admins
 
 autoApprovers:
